@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>숲속 마을 미니 RPG</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<div id="loading">🌲 숲을 만드는 중...</div>
+<div id="crosshair"></div>
+<div id="prompt"></div>
+<div id="quests"></div>
+<div id="toast"></div>
+<div id="dialog"><div class="name"></div><div class="text"></div><div class="hint">E / Space / 클릭 ▶</div></div>
+
+<div id="start" class="overlay">
+  <h1>🌲 숲속 마을</h1>
+  <p id="startText">작은 숲속 마을에 도착했습니다.<br>마을 사람들과 이야기하고 그들의 부탁을 들어주세요.</p>
+  <div class="keys">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 &nbsp;·&nbsp; <kbd>Shift</kbd> 달리기 &nbsp;·&nbsp; 마우스 둘러보기<br>
+    <kbd>E</kbd> 대화 / 줍기 &nbsp;·&nbsp; <kbd>Esc</kbd> 일시정지
+  </div>
+  <button id="startBtn">클릭해서 시작</button>
+</div>
+
+<div id="win" class="overlay">
+  <h1>🎉 모든 퀘스트 완료!</h1>
+  <p>숲속 마을 사람들을 모두 도와주었습니다.<br>이제 당신도 마을의 일원이에요.</p>
+  <button onclick="location.reload()">다시 하기</button>
+</div>
+
+<script src="script.js" defer></script>
+</body>
+</html>

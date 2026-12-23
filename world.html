@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>숲속 마을 · 4단계 상호작용</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #a9cfe0;
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; top: 16px; left: 16px; padding: 10px 14px; border-radius: 10px;
+    background: rgba(20, 35, 25, 0.55); color: #eef5ea; font-size: 13px; line-height: 1.6;
+    pointer-events: none; user-select: none;
+  }
+  #hud b { font-size: 14px; }
+  #start {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(20, 35, 25, 0.45); cursor: pointer; user-select: none;
+  }
+  #start.hidden { display: none; }
+  #start .card {
+    padding: 26px 34px; border-radius: 16px; background: rgba(255, 255, 255, 0.92);
+    color: #2a3a2a; text-align: center; line-height: 1.8; box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+  }
+  #start .card h2 { font-size: 22px; margin-bottom: 8px; }
+  #start .card .go { margin-top: 12px; font-size: 16px; font-weight: 700; color: #3f7a32; }
+  kbd {
+    display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 5px; border: 1px solid #b9c4b2;
+    background: #f3f6f0; font-family: inherit; font-size: 12px; line-height: 20px; text-align: center;
+  }
+  /* ───── 4단계: 상호작용 UI ───── */
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.6); border-radius: 1px;
+  }
+  #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair::after  { top: 8px; left: 0; height: 2px; width: 18px; }
+  #crosshair.active::before, #crosshair.active::after { background: #ffe680; }
+  #prompt {
+    position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%);
+    padding: 6px 12px; border-radius: 999px; background: rgba(20, 35, 25, 0.7); color: #fff;
+    font-size: 14px; white-space: nowrap; pointer-events: none; display: none;
+  }
+  #prompt kbd { color: #2a3a2a; margin-right: 4px; }
+  #dialog {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+    width: min(720px, calc(100vw - 32px)); padding: 16px 22px 14px; border-radius: 14px;
+    background: rgba(18, 28, 22, 0.86); color: #f4f7f0; box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+    display: none; user-select: none;
+  }
+  #dialog .name { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+  #dialog .text { font-size: 17px; line-height: 1.6; min-height: 1.6em; }
+  #dialog .next { margin-top: 8px; text-align: right; font-size: 12px; opacity: 0.65; }
+  #quests {
+    position: fixed; top: 16px; right: 16px; min-width: 230px; max-width: 300px; padding: 10px 14px;
+    border-radius: 10px; background: rgba(20, 35, 25, 0.55); color: #eef5ea; font-size: 13px; line-height: 1.6;
+    pointer-events: none; user-select: none;
+  }
+  #quests h3 { font-size: 14px; margin-bottom: 4px; }
+  #quests .q { margin-top: 4px; }
+  #quests .q .title { font-weight: 700; }
+  #quests .q.done { opacity: 0.6; }
+  #quests .q.done .title { text-decoration: line-through; }
+  #quests .step { padding-left: 14px; font-size: 12.5px; }
+  #quests .empty { font-size: 12.5px; opacity: 0.85; }
+  #toast {
+    position: fixed; left: 50%; top: 22%; transform: translateX(-50%); padding: 8px 16px; border-radius: 10px;
+    background: rgba(255, 246, 210, 0.95); color: #4a3a10; font-weight: 700; font-size: 15px;
+    pointer-events: none; opacity: 0; transition: opacity 0.3s;
+  }
+  #toast.show { opacity: 1; }
+  #complete {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(20, 35, 25, 0.35); user-select: none;
+  }
+  #complete .card {
+    padding: 28px 40px; border-radius: 18px; background: rgba(255, 255, 255, 0.95); color: #2a3a2a;
+    text-align: center; line-height: 1.8; box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+  }
+  #complete h2 { font-size: 26px; margin-bottom: 6px; }
+  #complete .go { margin-top: 12px; font-size: 13px; opacity: 0.7; }
+  #error {
+    display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
+    background: #a9cfe0; color: #2a3a2a; font-size: 15px; text-align: center; line-height: 1.7; padding: 20px;
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud">
+  <b>🌲 숲속 마을 · 4단계</b><br>
+  WASD 이동 · 마우스 시선 · Shift 달리기<br>
+  E: 대화하기 · 줍기<br>
+  Esc: 마우스 풀기 · B: 마을 경계 보기
+</div>
+<div id="crosshair"></div>
+<div id="prompt"></div>
+<div id="quests"></div>
+<div id="toast"></div>
+<div id="dialog">
+  <div class="name"></div>
+  <div class="text"></div>
+  <div class="next">▶ E · Space · 클릭으로 넘기기</div>
+</div>
+<div id="complete">
+  <div class="card">
+    <h2>🎉 모든 퀘스트 완료!</h2>
+    숲속 마을 사람들을 모두 도와줬어요.<br>
+    고마워요, 나그네님!
+    <div class="go">E · Space · 클릭: 계속 둘러보기</div>
+  </div>
+</div>
+<div id="start">
+  <div class="card">
+    <h2>🌲 숲속 마을</h2>
+    <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> 또는 방향키: 이동<br>
+    마우스: 둘러보기 · <kbd>Shift</kbd>: 달리기<br>
+    <kbd>E</kbd>: 대화하기 · 줍기 · <kbd>Esc</kbd>: 마우스 풀기
+    <div class="go">화면을 클릭하면 시작해요</div>
+  </div>
+</div>
+<div id="error">3D 라이브러리를 불러오지 못했어요.<br>인터넷 연결을 확인한 뒤 새로고침해 주세요.</div>
+
+<script>
+  // CDN을 못 불러왔을 때 안내 (모듈 스크립트가 실행되지 않으면 2초 뒤 표시)
+  setTimeout(() => { if (!window.__worldReady) document.getElementById('error').style.display = 'flex'; }, 2000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ───────── 설정값 ─────────
+const CONFIG = {
+  eyeHeight: 1.6,          // 사람 눈높이 (m)
+  boundsRadius: 40,        // 마을 경계 반지름 (m): 이 원 밖으로는 못 나감
+  groundSize: 300,         // 바닥 크기 (안개에 가려 끝이 보이지 않게 넉넉히)
+  skyColor: '#a9cfe0',     // 하늘 / 안개 색
+  fogNear: 15,
+  fogFar: 90,
+};
+
+// ───────── 장면 · 렌더러 ─────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(CONFIG.skyColor);
+scene.fog = new THREE.Fog(CONFIG.skyColor, CONFIG.fogNear, CONFIG.fogFar);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+// ───────── 1인칭 카메라 ─────────
+// 플레이어 = 카메라. 마을 남쪽 끝 근처에서 마을 중앙(원점)을 바라보며 시작해요.
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 500);
+const player = {
+  position: new THREE.Vector3(0, CONFIG.eyeHeight, 18),
+  yaw: 0,    // 좌우 시선 (라디안) – 3단계에서 마우스로 조절
+  pitch: 0,  // 위아래 시선
+};
+function updateCamera() {
+  camera.position.copy(player.position);
+  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+}
+
+// ───────── 조명 ─────────
+// 은은한 주변광: 하늘색(위)과 풀색(아래)이 섞인 반구광
+const hemi = new THREE.HemisphereLight('#dcefff', '#5a7a3a', 0.9);
+scene.add(hemi);
+// 햇빛: 그림자를 만드는 방향광
+const sun = new THREE.DirectionalLight('#fff1d6', 2.0);
+sun.position.set(30, 50, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 150 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// ───────── 바닥: 잔디 평면 지형 ─────────
+// 평평한 평면에 정점마다 초록색을 살짝 다르게 줘서 잔디 느낌을 냈어요.
+const groundGeo = new THREE.PlaneGeometry(CONFIG.groundSize, CONFIG.groundSize, 120, 120);
+groundGeo.rotateX(-Math.PI / 2);
+{
+  const base = new THREE.Color('#6a9a45');
+  const colors = [];
+  const pos = groundGeo.attributes.position;
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    // 결정적인(매번 같은) 얼룩 패턴
+    const n = Math.sin(x * 0.21) * Math.cos(z * 0.17) * 0.5 + Math.sin(x * 0.07 + z * 0.11) * 0.5;
+    c.copy(base).offsetHSL(n * 0.025, n * 0.06, n * 0.05);
+    colors.push(c.r, c.g, c.b);
+  }
+  groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+}
+const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ───────── 마을 경계 ─────────
+// 플레이어 위치를 경계 원 안으로 되돌려 놓는 함수. 3단계에서 이동할 때마다 호출해요.
+function clampToBounds(pos) {
+  const r = CONFIG.boundsRadius;
+  const d = Math.hypot(pos.x, pos.z);
+  if (d > r) {
+    pos.x *= r / d;
+    pos.z *= r / d;
+  }
+  pos.y = CONFIG.eyeHeight; // 평지이므로 눈높이 고정
+  return pos;
+}
+// 경계 표시용 링 (B 키로 켜고 끄기, 기본은 숨김)
+const boundsRing = new THREE.Mesh(
+  new THREE.RingGeometry(CONFIG.boundsRadius - 0.15, CONFIG.boundsRadius + 0.15, 128),
+  new THREE.MeshBasicMaterial({ color: '#ffef7a', transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+);
+boundsRing.rotation.x = -Math.PI / 2;
+boundsRing.position.y = 0.02;
+boundsRing.visible = false;
+scene.add(boundsRing);
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyB') boundsRing.visible = !boundsRing.visible;
+});
+
+// ═════════════════ 2단계: 소품 ═════════════════
+// 매번 같은 배치가 나오도록 시드가 있는 난수를 써요.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20261222);
+const rr = (a, b) => a + (b - a) * rand();
+
+const colliders = [];   // 3단계 충돌용: {kind:'circle',x,z,r} | {kind:'box',x,z,halfW,halfD,angle} | {kind:'segment',x1,z1,x2,z2,r}
+const npcs = [];        // 4단계 대화용
+const questItems = [];  // 4단계 줍기용
+const reserved = [{ x: 0, z: 18, r: 6 }]; // 나무·돌을 흩뿌릴 때 피해 갈 자리 (처음엔 플레이어 시작 위치)
+
+const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...opts });
+const M = {
+  wall: mat('#dcc59c'), roofRed: mat('#a3412f'), roofBlue: mat('#4f6b8a'), roofPurple: mat('#6d4f86'),
+  wood: mat('#7a5232'), darkWood: mat('#4e3420'), stone: mat('#8d8f8a', { flatShading: true }),
+  window: mat('#f6e7a8', { emissive: '#6b5a20', emissiveIntensity: 0.4 }),
+  water: mat('#2c5873', { roughness: 0.15 }), trunk: mat('#6b4a2e'),
+  pine: mat('#2f6a3a', { flatShading: true }), leaf: mat('#4f8f3e', { flatShading: true }),
+  leafLight: mat('#6aa84a', { flatShading: true }), bush: mat('#477f3a', { flatShading: true }),
+  dirt: mat('#a08560'), soil: mat('#6e5238'), cabbage: mat('#8cc063', { flatShading: true }),
+  skin: mat('#f0c9a0'), eye: mat('#222222'), apple: mat('#c8322b', { roughness: 0.5 }),
+  gold: mat('#e0b23c', { metalness: 0.8, roughness: 0.3, emissive: '#5a4210', emissiveIntensity: 0.5 }),
+};
+function shadowy(obj) {
+  obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return obj;
+}
+// 물체의 앞(+z)이 (tx, tz)를 보도록 돌리기
+function faceTo(obj, tx, tz) {
+  obj.rotation.y = Math.atan2(tx - obj.position.x, tz - obj.position.z);
+}
+function isFree(x, z, r) {
+  if (Math.hypot(x, z) < 4 + r) return false; // 우물 광장
+  return reserved.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + r);
+}
+
+// ───────── 우물 광장과 흙길 ─────────
+{
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(6, 48), M.dirt);
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.y = 0.02;
+  plaza.receiveShadow = true;
+  scene.add(plaza);
+}
+function makePath(x1, z1, x2, z2, width = 1.8) {
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(width, len), M.dirt);
+  path.rotation.x = -Math.PI / 2;
+  path.rotation.z = -Math.atan2(x2 - x1, z2 - z1) + Math.PI; // 평면의 세로축을 길 방향에 맞춤
+  path.position.set((x1 + x2) / 2, 0.015, (z1 + z2) / 2);
+  path.receiveShadow = true;
+  scene.add(path);
+}
+
+// ───────── 오두막 (상자 몸체 + 삼각형 지붕) ─────────
+function makeCabin(x, z, roofMat, w = 5, d = 4, h = 2.8) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.wall);
+  body.position.y = h / 2;
+  g.add(body);
+  // 지붕: 삼각형 단면을 앞뒤로 늘인 프리즘
+  const roofH = 1.8, over = 0.4;
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2 - over, 0); shape.lineTo(w / 2 + over, 0); shape.lineTo(0, roofH); shape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(shape, { depth: d + over * 2, bevelEnabled: false });
+  roofGeo.translate(0, 0, -(d + over * 2) / 2);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.position.y = h;
+  g.add(roof);
+  // 문과 창문은 앞면(+z)에
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1, 1.9, 0.1), M.darkWood);
+  door.position.set(0, 0.95, d / 2 + 0.05);
+  g.add(door);
+  for (const sx of [-1, 1]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 0.08), M.window);
+    win.position.set(sx * w * 0.3, 1.7, d / 2 + 0.04);
+    g.add(win);
+  }
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.4, 0.5), M.stone);
+  chimney.position.set(w * 0.25, h + 1.2, -d * 0.2);
+  g.add(chimney);
+
+  g.position.set(x, 0, z);
+  faceTo(g, 0, 0); // 문이 우물 쪽을 보게
+  scene.add(shadowy(g));
+  colliders.push({ kind: 'box', x, z, halfW: w / 2, halfD: d / 2, angle: g.rotation.y });
+  reserved.push({ x, z, r: 5 });
+  makePath(0, 0, x, z);
+  return g;
+}
+const cabins = [
+  makeCabin(-14, -10, M.roofRed),
+  makeCabin(14, -12, M.roofBlue),
+  makeCabin(-16, 10, M.roofPurple),
+  makeCabin(16, 8, M.roofRed, 4.5, 4),
+];
+
+// ───────── 마을 중앙 우물 ─────────
+const well = new THREE.Group();
+{
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.4, 0.9, 16), M.stone);
+  base.position.y = 0.45;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.14, 8, 24), M.stone);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.9;
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1.08, 24), M.water);
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.91;
+  well.add(base, rim, water);
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.18), M.wood);
+    post.position.set(sx * 1.25, 1.2, 0);
+    well.add(post);
+  }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6, 8), M.darkWood);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.y = 2.1;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2, 0.9, 4), M.roofRed);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 2.85;
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), M.darkWood);
+  rope.position.y = 1.7;
+  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.3, 10), M.wood);
+  bucket.position.y = 1.2;
+  well.add(bar, roof, rope, bucket);
+}
+scene.add(shadowy(well));
+colliders.push({ kind: 'circle', x: 0, z: 0, r: 1.5 });
+
+// ───────── 텃밭과 울타리 ─────────
+function makeFence(x1, z1, x2, z2) {
+  const g = new THREE.Group();
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const n = Math.max(1, Math.round(len / 1.5));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1, 0.14), M.wood);
+    post.position.set(x1 + (x2 - x1) * t, 0.5, z1 + (z2 - z1) * t);
+    g.add(post);
+  }
+  for (const y of [0.4, 0.8]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, len), M.wood);
+    rail.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+    rail.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+    g.add(rail);
+  }
+  scene.add(shadowy(g));
+  colliders.push({ kind: 'segment', x1, z1, x2, z2, r: 0.15 });
+}
+{
+  // 마을 북쪽 텃밭 (가로 8m × 세로 5m, 남쪽 가운데가 입구)
+  const cx = 0, cz = -22, hw = 4, hd = 2.5;
+  const soil = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 0.4, hd * 2 - 0.4), M.soil);
+  soil.rotation.x = -Math.PI / 2;
+  soil.position.set(cx, 0.02, cz);
+  soil.receiveShadow = true;
+  scene.add(soil);
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 6; col++) {
+      const cab = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), M.cabbage);
+      cab.position.set(cx - 2.6 + col * 1.05, 0.2, cz - 1.4 + row * 1.2);
+      scene.add(shadowy(cab));
+    }
+  }
+  makeFence(cx - hw, cz - hd, cx + hw, cz - hd);   // 북
+  makeFence(cx - hw, cz - hd, cx - hw, cz + hd);   // 서
+  makeFence(cx + hw, cz - hd, cx + hw, cz + hd);   // 동
+  makeFence(cx - hw, cz + hd, cx - 1, cz + hd);    // 남 (왼쪽)
+  makeFence(cx + 1, cz + hd, cx + hw, cz + hd);    // 남 (오른쪽)
+  reserved.push({ x: cx, z: cz, r: 6 });
+  makePath(0, 0, cx, cz + hd);
+}
+
+// ───────── NPC (간단한 도형 캐릭터, 색으로 구분) ─────────
+function makeNPC({ id, name, color, hatColor, x, z, lookX, lookZ }) {
+  const g = new THREE.Group();
+  const clothes = mat(color);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.1, 12), clothes);
+  body.position.y = 0.55;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), M.skin);
+  head.position.y = 1.38;
+  g.add(body, head);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M.eye);
+    eye.position.set(sx * 0.09, 1.42, 0.24);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.75, 8), clothes);
+    arm.position.set(sx * 0.42, 0.75, 0);
+    arm.rotation.z = sx * 0.15;
+    g.add(eye, arm);
+  }
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.45, 12), mat(hatColor));
+  hat.position.y = 1.78;
+  g.add(hat);
+
+  g.position.set(x, 0, z);
+  faceTo(g, lookX, lookZ);
+  g.userData = { type: 'npc', id, name };
+  scene.add(shadowy(g));
+  npcs.push(g);
+  colliders.push({ kind: 'circle', x, z, r: 0.5 });
+  reserved.push({ x, z, r: 2 });
+  return g;
+}
+makeNPC({ id: 'chief',  name: '촌장 도담',   color: '#3d6bb3', hatColor: '#24406e', x: 2.5, z: 4,   lookX: 0,  lookZ: 18 });
+makeNPC({ id: 'farmer', name: '농부 보리',   color: '#d9822b', hatColor: '#e8cf7a', x: 3.5, z: -17, lookX: 0,  lookZ: 0 });
+makeNPC({ id: 'hunter', name: '사냥꾼 솔',   color: '#5b7a3a', hatColor: '#6b4a2e', x: 11,  z: 12,  lookX: 0,  lookZ: 0 });
+
+// ───────── 퀘스트 아이템 ─────────
+function makeAppleBasket(x, z) {
+  const g = new THREE.Group();
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.3, 0.35, 14), M.wood);
+  basket.position.y = 0.175;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.03, 6, 20, Math.PI), M.darkWood);
+  handle.position.y = 0.35;
+  g.add(basket, handle);
+  const spots = [[0, 0], [0.18, 0.1], [-0.17, 0.12], [0.08, -0.18], [-0.12, -0.14]];
+  for (const [ax, az] of spots) {
+    const apple = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), M.apple);
+    apple.position.set(ax, 0.38 + (ax === 0 ? 0.06 : 0), az);
+    g.add(apple);
+  }
+  g.position.set(x, 0, z);
+  g.userData = { type: 'item', id: 'apples', name: '사과 바구니' };
+  return g;
+}
+function makeKey(x, z) {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 8, 16), M.gold);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.x = -0.18;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.04), M.gold);
+  shaft.position.x = 0.05;
+  const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.08), M.gold);
+  tooth1.position.set(0.15, 0, 0.05);
+  const tooth2 = tooth1.clone();
+  tooth2.position.x = 0.08;
+  g.add(ring, shaft, tooth1, tooth2);
+  g.position.set(x, 0.04, z);
+  g.rotation.y = 0.6;
+  g.scale.setScalar(1.4);
+  g.userData = { type: 'item', id: 'key', name: '잃어버린 열쇠' };
+  return g;
+}
+for (const item of [makeAppleBasket(-28, 22), makeKey(27, -23)]) {
+  scene.add(shadowy(item));
+  questItems.push(item);
+  reserved.push({ x: item.position.x, z: item.position.z, r: 2 });
+}
+
+// ───────── 돌과 수풀 ─────────
+function makeRock(x, z, s) {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), M.stone);
+  rock.scale.set(s * rr(0.9, 1.4), s * rr(0.5, 0.8), s * rr(0.9, 1.3));
+  rock.rotation.y = rr(0, Math.PI);
+  rock.position.set(x, s * 0.25, z);
+  scene.add(shadowy(rock));
+  if (s > 0.5) colliders.push({ kind: 'circle', x, z, r: s * 1.1 });
+}
+function makeBush(x, z, s) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), i === 0 ? M.bush : M.leaf);
+    ball.scale.setScalar(s * rr(0.5, 0.75));
+    ball.position.set(rr(-0.5, 0.5) * s, s * 0.4, rr(-0.5, 0.5) * s);
+    g.add(ball);
+  }
+  g.position.set(x, 0, z);
+  scene.add(shadowy(g));
+}
+makeRock(28.5, -24, 0.9); // 열쇠 옆 큰 돌 (찾을 때 단서)
+for (let i = 0, placed = 0; i < 300 && placed < 16; i++) {
+  const a = rr(0, Math.PI * 2), d = rr(8, 37);
+  const x = Math.cos(a) * d, z = Math.sin(a) * d, s = rr(0.3, 0.8);
+  if (!isFree(x, z, 1.2)) continue;
+  makeRock(x, z, s);
+  reserved.push({ x, z, r: 1.2 });
+  placed++;
+}
+for (let i = 0, placed = 0; i < 300 && placed < 18; i++) {
+  const a = rr(0, Math.PI * 2), d = rr(7, 38);
+  const x = Math.cos(a) * d, z = Math.sin(a) * d;
+  if (!isFree(x, z, 1)) continue;
+  makeBush(x, z, rr(0.8, 1.3));
+  reserved.push({ x, z, r: 1 });
+  placed++;
+}
+
+// ───────── 마을을 둘러싼 나무 (원기둥 줄기 + 원뿔/구 잎) ─────────
+const TREE_GEO = {
+  trunk: new THREE.CylinderGeometry(0.2, 0.3, 1, 7),
+  cone: new THREE.ConeGeometry(1, 1, 8),
+  ball: new THREE.IcosahedronGeometry(1, 1),
+};
+function makeTree(x, z, s, kind) {
+  const g = new THREE.Group();
+  if (kind === 'pine') {
+    const trunk = new THREE.Mesh(TREE_GEO.trunk, M.trunk);
+    trunk.scale.set(s, 1.6 * s, s);
+    trunk.position.y = 0.8 * s;
+    g.add(trunk);
+    for (let i = 0; i < 3; i++) {
+      const cone = new THREE.Mesh(TREE_GEO.cone, M.pine);
+      cone.scale.set((1.7 - i * 0.45) * s, 2 * s, (1.7 - i * 0.45) * s);
+      cone.position.y = (2.2 + i * 1.1) * s;
+      g.add(cone);
+    }
+  } else {
+    const trunk = new THREE.Mesh(TREE_GEO.trunk, M.trunk);
+    trunk.scale.set(s * 1.1, 2.6 * s, s * 1.1);
+    trunk.position.y = 1.3 * s;
+    const crown = new THREE.Mesh(TREE_GEO.ball, rand() < 0.5 ? M.leaf : M.leafLight);
+    crown.scale.set(1.7 * s, 1.5 * s, 1.7 * s);
+    crown.position.y = 3.3 * s;
+    const crown2 = new THREE.Mesh(TREE_GEO.ball, M.leaf);
+    crown2.scale.setScalar(1.1 * s);
+    crown2.position.set(0.8 * s, 2.8 * s, 0.3 * s);
+    g.add(trunk, crown, crown2);
+  }
+  g.position.set(x, 0, z);
+  g.rotation.y = rr(0, Math.PI * 2);
+  scene.add(shadowy(g));
+  // 경계 안쪽(+여유)에 있는 나무만 충돌 대상
+  if (Math.hypot(x, z) < CONFIG.boundsRadius + 2) colliders.push({ kind: 'circle', x, z, r: 0.45 * s });
+}
+// 숲: 마을 가장자리(30m)부터 안개 너머(85m)까지 빽빽하게
+for (let i = 0, placed = 0; i < 2000 && placed < 190; i++) {
+  const a = rr(0, Math.PI * 2), d = 30 + Math.pow(rand(), 0.8) * 55;
+  const x = Math.cos(a) * d, z = Math.sin(a) * d, s = rr(0.8, 1.4);
+  if (!isFree(x, z, 1.4 * s)) continue;
+  makeTree(x, z, s, rand() < 0.6 ? 'pine' : 'round');
+  reserved.push({ x, z, r: 1.4 * s });
+  placed++;
+}
+// 마을 안에도 드문드문
+for (let i = 0, placed = 0; i < 300 && placed < 8; i++) {
+  const a = rr(0, Math.PI * 2), d = rr(10, 28);
+  const x = Math.cos(a) * d, z = Math.sin(a) * d, s = rr(0.8, 1.1);
+  if (!isFree(x, z, 2.5) || Math.hypot(x, z - 18) < 6) continue; // 시작 위치 앞은 비워 둠
+  makeTree(x, z, s, 'round');
+  reserved.push({ x, z, r: 2.5 });
+  placed++;
+}
+
+// ═════════════════ 3단계: 움직임 ═════════════════
+const MOVE = {
+  walkSpeed: 4.0,        // m/s
+  runSpeed: 7.0,         // Shift
+  accel: 12,             // 속도가 목표값에 따라붙는 빠르기 (부드러운 출발·정지)
+  radius: 0.4,           // 플레이어 몸 반지름: 카메라가 벽 속으로 들어가 보이지 않게 넉넉히
+  mouseSensitivity: 0.0022,
+  maxPitch: Math.PI / 2 - 0.05,
+  bobAmount: 0.045,      // 걸을 때 카메라 흔들림 (m)
+  bobFrequency: 1.8,     // 걸음당 흔들림 빠르기
+};
+
+// ───────── 키보드 ─────────
+const keys = new Set();
+const KEYMAP = {
+  KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b',
+  KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r',
+  ShiftLeft: 'run', ShiftRight: 'run',
+};
+addEventListener('keydown', (e) => {
+  const k = KEYMAP[e.code];
+  if (k) { keys.add(k); if (e.code.startsWith('Arrow')) e.preventDefault(); }
+});
+addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
+addEventListener('blur', () => keys.clear()); // 창을 벗어나면 키가 눌린 채로 남지 않게
+
+// ───────── 마우스 시선 (클릭하면 포인터 잠금) ─────────
+const startEl = document.getElementById('start');
+const canvas = renderer.domElement;
+startEl.addEventListener('click', () => canvas.requestPointerLock());
+canvas.addEventListener('click', () => { if (document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  startEl.classList.toggle('hidden', locked);
+  if (!locked) keys.clear();
+});
+document.addEventListener('pointerlockerror', () => {
+  startEl.querySelector('.go').textContent = '마우스 잠금을 쓸 수 없어요. 키보드로 이동할 수 있어요.';
+});
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== canvas || ui.busy) return;
+  player.yaw -= e.movementX * MOVE.mouseSensitivity;
+  player.pitch -= e.movementY * MOVE.mouseSensitivity;
+  player.pitch = Math.max(-MOVE.maxPitch, Math.min(MOVE.maxPitch, player.pitch));
+});
+
+// ───────── 충돌 처리 ─────────
+// 플레이어를 반지름 R인 원으로 보고, 겹친 만큼 물체 바깥으로 밀어내요.
+// 밀어내는 방향이 벽의 수직 방향이라 벽을 따라 미끄러지듯 움직여요.
+function pushOutCircle(pos, cx, cz, r) {
+  const dx = pos.x - cx, dz = pos.z - cz;
+  const minD = r + MOVE.radius;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= minD * minD) return false;
+  const d = Math.sqrt(d2);
+  if (d < 1e-6) { pos.x = cx + minD; return true; }
+  pos.x = cx + (dx / d) * minD;
+  pos.z = cz + (dz / d) * minD;
+  return true;
+}
+function pushOutBox(pos, c) {
+  // 월드 → 상자 로컬 좌표 (three.js rotation.y 기준)
+  const cos = Math.cos(c.angle), sin = Math.sin(c.angle);
+  const wx = pos.x - c.x, wz = pos.z - c.z;
+  let lx = wx * cos - wz * sin;
+  let lz = wx * sin + wz * cos;
+  const R = MOVE.radius;
+  const inside = Math.abs(lx) <= c.halfW && Math.abs(lz) <= c.halfD;
+  if (inside) {
+    // 상자 안에 들어온 경우: 가장 가까운 면 밖으로
+    const penX = c.halfW - Math.abs(lx), penZ = c.halfD - Math.abs(lz);
+    if (penX < penZ) lx = Math.sign(lx || 1) * (c.halfW + R);
+    else lz = Math.sign(lz || 1) * (c.halfD + R);
+  } else {
+    const qx = Math.max(-c.halfW, Math.min(c.halfW, lx));
+    const qz = Math.max(-c.halfD, Math.min(c.halfD, lz));
+    const dx = lx - qx, dz = lz - qz;
+    const d = Math.hypot(dx, dz);
+    if (d >= R) return false;
+    lx = qx + (dx / d) * R;
+    lz = qz + (dz / d) * R;
+  }
+  // 로컬 → 월드
+  pos.x = c.x + lx * cos + lz * sin;
+  pos.z = c.z - lx * sin + lz * cos;
+  return true;
+}
+function pushOutSegment(pos, c) {
+  const ax = c.x2 - c.x1, az = c.z2 - c.z1;
+  const len2 = ax * ax + az * az;
+  const t = len2 ? Math.max(0, Math.min(1, ((pos.x - c.x1) * ax + (pos.z - c.z1) * az) / len2)) : 0;
+  return pushOutCircle(pos, c.x1 + ax * t, c.z1 + az * t, c.r);
+}
+function resolveCollisions(pos) {
+  // 여러 물체에 동시에 닿는 구석에서도 빠져나오도록 몇 번 반복
+  for (let iter = 0; iter < 4; iter++) {
+    let hit = false;
+    for (const c of colliders) {
+      // 멀리 있는 물체는 건너뛰기
+      const cx = c.kind === 'segment' ? (c.x1 + c.x2) / 2 : c.x;
+      const cz = c.kind === 'segment' ? (c.z1 + c.z2) / 2 : c.z;
+      if (Math.abs(pos.x - cx) > 8 || Math.abs(pos.z - cz) > 8) continue;
+      if (c.kind === 'circle') hit = pushOutCircle(pos, c.x, c.z, c.r) || hit;
+      else if (c.kind === 'box') hit = pushOutBox(pos, c) || hit;
+      else if (c.kind === 'segment') hit = pushOutSegment(pos, c) || hit;
+    }
+    clampToBounds(pos);
+    if (!hit) break;
+  }
+}
+
+// ───────── 이동 ─────────
+const velocity = new THREE.Vector3();
+const wish = new THREE.Vector3();
+let bobPhase = 0, bobWeight = 0;
+
+function updatePlayer(dt) {
+  // 입력 → 원하는 방향 (시선 기준)
+  // 대화창·완료 메시지가 떠 있는 동안은 멈춰 서기
+  const f = ui.busy ? 0 : (keys.has('f') ? 1 : 0) - (keys.has('b') ? 1 : 0);
+  const s = ui.busy ? 0 : (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0);
+  const sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+  wish.set(-sinY * f + cosY * s, 0, -cosY * f - sinY * s);
+  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(keys.has('run') ? MOVE.runSpeed : MOVE.walkSpeed);
+
+  // 부드럽게 가속·감속
+  velocity.lerp(wish, 1 - Math.exp(-MOVE.accel * dt));
+
+  // 빠르게 움직여도 얇은 울타리를 뚫지 않게 작은 걸음으로 나눠 이동
+  const step = velocity.clone().multiplyScalar(dt);
+  const before = player.position.clone();
+  const n = Math.max(1, Math.ceil(step.length() / 0.15));
+  step.divideScalar(n);
+  for (let i = 0; i < n; i++) {
+    player.position.add(step);
+    resolveCollisions(player.position);
+  }
+
+  // 실제로 움직인 거리만큼 걸음 흔들림 (벽에 막혀 있으면 흔들리지 않음)
+  const moved = Math.hypot(player.position.x - before.x, player.position.z - before.z);
+  const speed = moved / Math.max(dt, 1e-4);
+  bobWeight += ((speed > 0.5 ? 1 : 0) - bobWeight) * Math.min(1, dt * 8);
+  bobPhase += moved * MOVE.bobFrequency;
+}
+
+function updateCameraWithBob() {
+  updateCamera();
+  camera.position.y += Math.sin(bobPhase * 2) * MOVE.bobAmount * bobWeight;
+  camera.position.x += Math.cos(player.yaw) * Math.sin(bobPhase) * MOVE.bobAmount * 0.5 * bobWeight;
+  camera.position.z -= Math.sin(player.yaw) * Math.sin(bobPhase) * MOVE.bobAmount * 0.5 * bobWeight;
+}
+
+// ───────── NPC: 제자리에서 몸 흔들기 · 천천히 돌아보기 ─────────
+npcs.forEach((npc, i) => {
+  npc.userData.baseYaw = npc.rotation.y;
+  npc.userData.phase = i * 2.1;
+});
+function updateNPCs(t, dt) {
+  for (const npc of npcs) {
+    const { baseYaw, phase } = npc.userData;
+    let targetYaw = baseYaw + Math.sin(t * 0.35 + phase) * 0.6;    // 천천히 좌우로 돌아보기
+    if (ui.talkingTo === npc) {                                     // 대화 중엔 플레이어를 바라보기
+      targetYaw = Math.atan2(player.position.x - npc.position.x, player.position.z - npc.position.z);
+    }
+    const diff = Math.atan2(Math.sin(targetYaw - npc.rotation.y), Math.cos(targetYaw - npc.rotation.y));
+    npc.rotation.y += diff * Math.min(1, dt * 4);
+    npc.rotation.z = Math.sin(t * 1.6 + phase) * 0.035;            // 몸 살짝 흔들기
+    npc.position.y = Math.abs(Math.sin(t * 1.6 + phase)) * 0.02;   // 숨쉬듯 아주 살짝 들썩
+  }
+}
+
+// ═════════════════ 4단계: 상호작용 ═════════════════
+const ui = {
+  busy: false,          // 대화창이나 완료 메시지가 떠 있으면 true (이동·시선 멈춤)
+  target: null,         // 지금 조준하고 있는 NPC나 아이템
+  talkingTo: null,      // 대화 중인 NPC
+  dialog: null,         // { npc, lines, index, onEnd }
+  completeShown: false,
+};
+const el = {
+  crosshair: document.getElementById('crosshair'),
+  prompt: document.getElementById('prompt'),
+  dialog: document.getElementById('dialog'),
+  dialogName: document.querySelector('#dialog .name'),
+  dialogText: document.querySelector('#dialog .text'),
+  quests: document.getElementById('quests'),
+  toast: document.getElementById('toast'),
+  complete: document.getElementById('complete'),
+};
+
+// ───────── 퀘스트 데이터 ─────────
+// 상태: 'none'(아직 안 받음) → 'active'(진행 중) → 'done'(완료)
+const QUESTS = {
+  apples: { title: '보리의 사과 바구니', giver: 'farmer', giverName: '보리', item: 'apples', itemName: '사과 바구니', hint: '서남쪽 숲 가장자리', state: 'none' },
+  key:    { title: '솔의 잃어버린 열쇠', giver: 'hunter', giverName: '솔', item: 'key', itemName: '열쇠', hint: '동북쪽 큰 돌 근처', state: 'none' },
+};
+const inventory = new Set();  // 주운 아이템 id
+let metChief = false;
+const allDone = () => Object.values(QUESTS).every((q) => q.state === 'done');
+
+// NPC별 대사: 퀘스트 상태에 따라 달라져요.
+function getDialog(npcId) {
+  if (npcId === 'chief') {
+    if (allDone()) return { lines: ['보리와 솔이 자네 칭찬을 하더군.', '자네 덕분에 마을에 웃음이 돌아왔네. 정말 고맙네!'] };
+    if (!metChief) return {
+      lines: [
+        '어서 오게, 나그네여. 숲속 마을에 온 걸 환영하네.',
+        '마침 마을 사람들이 곤란한 일을 겪고 있다네.',
+        '텃밭에 있는 농부 보리와 동쪽 집 앞의 사냥꾼 솔을 찾아가 보게.',
+      ],
+      onEnd: () => { metChief = true; },
+    };
+    return { lines: ['보리는 북쪽 텃밭에, 솔은 동쪽 집 앞에 있다네.'] };
+  }
+  const quest = Object.values(QUESTS).find((q) => q.giver === npcId);
+  const id = Object.keys(QUESTS).find((k) => QUESTS[k] === quest);
+  if (quest.state === 'done') {
+    return { lines: [npcId === 'farmer' ? '덕분에 오늘 저녁엔 사과파이를 구울 수 있겠어!' : '다음에 오면 사냥하는 법을 가르쳐 주지.'] };
+  }
+  if (inventory.has(quest.item)) {
+    return {
+      lines: npcId === 'farmer'
+        ? ['어머, 그거 내 사과 바구니잖아!', '하나도 안 상했네. 정말 고마워!']
+        : ['오, 내 창고 열쇠! 이제 창고를 열 수 있겠군.', '고맙네. 이 은혜는 잊지 않겠어.'],
+      onEnd: () => completeQuest(id),
+    };
+  }
+  if (quest.state === 'active') {
+    return { lines: npcId === 'farmer'
+      ? ['서남쪽 숲 가장자리 어딘가였던 것 같아. 나무 사이를 잘 살펴봐 줘.']
+      : ['동북쪽 큰 돌 근처를 봐 주게. 금색이라 땅에서 반짝일 거야.'] };
+  }
+  return {
+    lines: npcId === 'farmer'
+      ? ['아, 안녕! 혹시 시간 있어?', '아침에 숲에서 사과를 따다가 바구니를 두고 와 버렸어.', '서남쪽 숲 가장자리였던 것 같은데… 찾아다 줄 수 있을까?']
+      : ['음… 이거 곤란하군.', '사냥에서 돌아오다가 창고 열쇠를 떨어뜨렸어.', '동북쪽 큰 돌 옆에서 쉬었으니 아마 그쪽일 걸세. 찾아 주겠나?'],
+    onEnd: () => { quest.state = 'active'; showToast(`📜 새 퀘스트: ${quest.title}`); renderQuests(); },
+  };
+}
+
+function completeQuest(id) {
+  const q = QUESTS[id];
+  q.state = 'done';
+  inventory.delete(q.item);
+  showToast(`✔ 퀘스트 완료: ${q.title}`);
+  renderQuests();
+  if (allDone()) setTimeout(showComplete, 600);
+}
+
+// ───────── 화면 구석의 퀘스트 목록 ─────────
+function renderQuests() {
+  const rows = Object.values(QUESTS)
+    .filter((q) => q.state !== 'none' || inventory.has(q.item))
+    .map((q) => {
+      let step;
+      if (q.state === 'done') step = '✔ 완료';
+      else if (inventory.has(q.item)) step = `□ ${q.giverName}에게 ${q.itemName} 돌려주기`;
+      else step = `□ ${q.itemName} 찾기 (${q.hint})`;
+      return `<div class="q ${q.state === 'done' ? 'done' : ''}"><div class="title">${q.title}</div><div class="step">${step}</div></div>`;
+    });
+  const empty = metChief ? '마을 사람들에게 말을 걸어 보세요.' : '우물 옆의 촌장 도담에게 말을 걸어 보세요.';
+  el.quests.innerHTML = `<h3>📜 퀘스트</h3>${rows.length ? rows.join('') : `<div class="empty">${empty}</div>`}`;
+}
+
+let toastTimer = 0;
+function showToast(text) {
+  el.toast.textContent = text;
+  el.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2200);
+}
+
+// ───────── 대화창 ─────────
+function startDialog(npc) {
+  const { lines, onEnd } = getDialog(npc.userData.id);
+  ui.dialog = { npc, lines, index: 0, onEnd };
+  ui.talkingTo = npc;
+  ui.busy = true;
+  keys.clear();
+  el.dialogName.textContent = npc.userData.name;
+  el.dialogName.style.color = npc.userData.color;
+  el.dialogText.textContent = lines[0];
+  el.dialog.style.display = 'block';
+}
+function advanceDialog() {
+  const d = ui.dialog;
+  d.index++;
+  if (d.index < d.lines.length) {
+    el.dialogText.textContent = d.lines[d.index];
+    return;
+  }
+  el.dialog.style.display = 'none';
+  ui.dialog = null;
+  ui.talkingTo = null;
+  ui.busy = false;
+  d.onEnd?.();
+  renderQuests();
+}
+
+// ───────── 모든 퀘스트 완료 메시지 ─────────
+function showComplete() {
+  if (ui.dialog) { setTimeout(showComplete, 300); return; } // 대화가 끝난 뒤에 띄우기
+  ui.completeShown = true;
+  ui.busy = true;
+  keys.clear();
+  el.complete.style.display = 'flex';
+}
+function hideComplete() {
+  ui.completeShown = false;
+  ui.busy = false;
+  el.complete.style.display = 'none';
+}
+
+// ───────── 아이템 줍기 ─────────
+// 열쇠처럼 작은 아이템도 조준하기 쉽게, 보이지 않는 넉넉한 판정 구를 붙여요.
+for (const item of questItems) {
+  const hitbox = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hitbox.position.y = item.userData.id === 'key' ? 0.1 : 0.3;
+  item.add(hitbox);
+}
+function pickUp(item) {
+  item.userData.picked = true;
+  item.visible = false;
+  inventory.add(item.userData.id);
+  showToast(`🎒 ${item.userData.name}을(를) 주웠어요`);
+  renderQuests();
+}
+
+// ───────── 조준 대상 찾기 (화면 중앙에서 광선 쏘기) ─────────
+const raycaster = new THREE.Raycaster();
+const SCREEN_CENTER = new THREE.Vector2(0, 0);
+const REACH = { npc: 4, item: 3 };  // 이 거리 안에서만 상호작용
+function findTarget() {
+  raycaster.setFromCamera(SCREEN_CENTER, camera);
+  raycaster.far = REACH.npc;
+  // 집과 우물도 함께 검사해서 벽 너머의 대상은 고르지 않게
+  const candidates = [...npcs, ...questItems.filter((i) => !i.userData.picked), ...cabins, well];
+  const hit = raycaster.intersectObjects(candidates, true)[0];
+  if (!hit) return null;
+  let o = hit.object;
+  while (o && !o.userData.type) o = o.parent;
+  if (!o) return null;
+  if (o.userData.type === 'item' && hit.distance > REACH.item) return null;
+  return o;
+}
+function updateInteraction() {
+  ui.target = ui.busy ? null : findTarget();
+  el.crosshair.classList.toggle('active', !!ui.target);
+  if (ui.target) {
+    const verb = ui.target.userData.type === 'npc' ? '대화하기' : '줍기';
+    el.prompt.innerHTML = `<kbd>E</kbd>${ui.target.userData.name} · ${verb}`;
+    el.prompt.style.display = 'block';
+  } else {
+    el.prompt.style.display = 'none';
+  }
+}
+
+// ───────── 입력: E로 대화·줍기, E·Space·Enter·클릭으로 대사 넘기기 ─────────
+function advance() {
+  if (ui.completeShown) { hideComplete(); return true; }
+  if (ui.dialog) { advanceDialog(); return true; }
+  return false;
+}
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'Space' || e.code === 'Enter') {
+    if (advance()) e.preventDefault();
+  } else if (e.code === 'KeyE') {
+    if (advance()) return;
+    if (!ui.target) return;
+    if (ui.target.userData.type === 'npc') startDialog(ui.target);
+    else pickUp(ui.target);
+  }
+});
+canvas.addEventListener('click', () => { if (document.pointerLockElement === canvas) advance(); });
+el.dialog.addEventListener('click', advance);
+el.complete.addEventListener('click', advance);
+
+// NPC 이름 옆 색 표시용으로 옷 색을 저장
+for (const npc of npcs) npc.userData.color = npc.children[0].material.color.getStyle();
+renderQuests();
+
+// 시작 위치도 혹시 물체와 겹치면 바깥으로
+resolveCollisions(player.position);
+
+// ───────── 루프 · 리사이즈 ─────────
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05); // 탭을 오래 비웠다 돌아와도 순간이동하지 않게
+  updatePlayer(dt);
+  updateNPCs(clock.elapsedTime, dt);
+  updateCameraWithBob();
+  camera.updateMatrixWorld();
+  updateInteraction();
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// 다음 단계에서 쓸 수 있도록 공개 (개발자 도구 콘솔에서도 확인 가능)
+window.world = { THREE, scene, camera, player, CONFIG, clampToBounds, sun, hemi, colliders, npcs, questItems, cabins, well, MOVE, resolveCollisions, ui, QUESTS, inventory };
+window.__worldReady = true;
+document.getElementById('error').style.display = 'none'; // 늦게라도 불러왔으면 오류 안내 숨기기
+</script>
+</body>
+</html>
